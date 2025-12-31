@@ -1,0 +1,15 @@
+Flask
+opencv-python
+numpy
+insightface
+openai
+requests
+beautifulsoup4
+ultralytics
+onnxruntime-gpu
+pytest
+
+# --- performance testing ---
+locust
+psutil
+tqdm

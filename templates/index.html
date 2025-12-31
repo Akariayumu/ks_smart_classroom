@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>智慧教室考勤监控系统</title>
+    <!-- 引入 Bootstrap 样式库 -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body {
+            background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+            font-family: "Microsoft YaHei", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            min-height: 100vh;
+        }
+        .navbar {
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            background: linear-gradient(to right, #2c3e50, #4ca1af) !important;
+        }
+        .monitor-card {
+            background: rgba(255, 255, 255, 0.95);
+            border: none;
+            border-radius: 15px;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.05);
+            padding: 20px;
+            margin-bottom: 25px;
+            transition: transform 0.2s;
+        }
+        .monitor-card:hover {
+            transform: translateY(-2px);
+        }
+        .video-box {
+            width: 100%;
+            height: 450px;
+            background-color: #000;
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #666;
+            overflow: hidden;
+            box-shadow: inset 0 0 20px rgba(0,0,0,0.5);
+        }
+        .video-box img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+        }
+        .status-badge {
+            font-size: 1.2em;
+            padding: 10px 20px;
+        }
+        .btn-lg {
+            font-size: 1.1rem;
+            padding: 12px;
+            border-radius: 8px;
+        }
+        .card-title {
+            font-weight: bold;
+            color: #2c3e50;
+        }
+    </style>
+</head>
+<body>
+    <nav class="navbar navbar-dark bg-dark mb-4">
+        <div class="container">
+            <span class="navbar-brand mb-0 h1">🎓 智慧教室 AI 考勤系统</span>
+        </div>
+    </nav>
+
+    <div class="container">
+        <div class="row mb-3">
+            <div class="col-md-12">
+                <div class="monitor-card">
+                    <div class="card-body">
+                        <h5 class="card-title">🧠 智能课堂提问</h5>
+                        <div class="input-group mb-3">
+                            <input type="text" id="topic-input" class="form-control" placeholder="输入提问主题 (如: Python基础, 近代史, 力学...)">
+                            <button class="btn btn-outline-secondary" type="button" id="btn-generate-question">生成题目</button>
+                            <button class="btn btn-outline-primary" type="button" id="btn-random-pick">🎲 随机点名</button>
+                        </div>
+                        <div id="question-result" class="alert alert-info" style="display: none;">
+                            <strong>题目：</strong> <span id="quiz-content"></span>
+                            <div class="mt-2">
+                                <button class="btn btn-sm btn-success" id="btn-show-answer" style="display: none;">查看答案</button>
+                                <div id="answer-content" class="mt-2 p-2 bg-light border rounded" style="display: none;"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row">
+            <!-- 左侧：实时监控 -->
+            <div class="col-md-6">
+                <div class="monitor-card">
+                    <h4 class="border-bottom pb-2 mb-3">🔴 实时监控画面</h4>
+                    <div class="video-box">
+                        <img src="{{ url_for('video_feed') }}" alt="摄像头加载失败">
+                    </div>
+                    <div class="d-grid gap-2 mt-3">
+                        <button id="btn-attendance" class="btn btn-primary btn-lg">
+                            📸 立即点名 (摄像头)
+                        </button>
+                        <button id="btn-test-attendance" class="btn btn-secondary btn-lg">
+                            🖼️ 测试点名 (图片)
+                        </button>
+                        <button id="btn-toggle-inference" class="btn btn-warning btn-lg">
+                            👁️ 开启实时监测
+                        </button>
+                        <button id="btn-check-absent" class="btn btn-danger btn-lg">
+                            📉 查看缺勤名单
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 右侧：识别结果 -->
+            <div class="col-md-6">
+                <div class="monitor-card">
+                    <h4 class="border-bottom pb-2 mb-3">📊 实时考勤统计</h4>
+                    <div class="video-box">
+                        <img id="result-img" src="/static/placeholder.png" alt="等待点名..."
+                             onerror="this.src='https://via.placeholder.com/640x480?text=无数据'">
+                    </div>
+
+                    <div class="row mt-3 text-center">
+                        <div class="col-6">
+                            <div class="card bg-light">
+                                <div class="card-body">
+                                    <small class="text-muted">当前时间</small>
+                                    <h5 id="result-time">--:--:--</h5>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-6">
+                            <div class="card bg-success text-white">
+                                <div class="card-body">
+                                    <small>到课人数 / 总人数</small>
+                                    <h3><span id="result-count">0</span> / <span id="total-count">0</span></h3>
+                                    <div class="small mt-1">
+                                        名单内到课：<span id="known-count">0</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="mt-3">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <h6 class="mb-0">✅ 到课名单：</h6>
+                            <button id="btn-reset-session" class="btn btn-sm btn-outline-danger">🗑️ 清空记录</button>
+                        </div>
+                        <ul id="name-list" class="list-group">
+                            <li class="list-group-item text-muted">暂无数据</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- JavaScript 逻辑 -->
+    <script>
+        function handleAttendance(url, btnId) {
+            const btn = document.getElementById(btnId);
+            const originalText = btn.innerText;
+
+            // 1. 改变按钮状态
+            btn.disabled = true;
+            btn.innerText = "⏳ 正在识别中...";
+
+            // 2. 发送API请求
+            fetch(url, { method: 'POST' })
+                .then(response => response.json())
+                .then(data => {
+                    if (data.status === 'success') {
+                        // 3. 更新界面数据
+                        document.getElementById('result-img').src = data.image_url;
+                        document.getElementById('result-count').innerText = data.count;
+
+                        // 名单内到课人数
+                        if (data.known_count !== undefined) {
+                            document.getElementById('known-count').innerText = data.known_count;
+                        }
+
+                        // 如果后端返回了 total_students，则更新
+                        if (data.total_students !== undefined) {
+                            document.getElementById('total-count').innerText = data.total_students;
+                        }
+                        document.getElementById('result-time').innerText = data.time.split(' ')[1];
+
+                        // 更新名单列表
+                        const listGroup = document.getElementById('name-list');
+                        listGroup.innerHTML = ''; // 清空
+
+                        if (data.names.length === 0) {
+                            listGroup.innerHTML = '<li class="list-group-item text-danger">未检测到已注册学生</li>';
+                        } else {
+                            data.names.forEach(name => {
+                                listGroup.innerHTML += `
+                                    <li class="list-group-item d-flex justify-content-between align-items-center">
+                                        <span>👤 ${name}</span>
+                                        <button class="btn btn-sm btn-info btn-ask-student" data-name="${name}">❓ 提问</button>
+                                    </li>`;
+                            });
+
+                            // 绑定提问按钮事件
+                            document.querySelectorAll('.btn-ask-student').forEach(btn => {
+                                btn.addEventListener('click', function() {
+                                    const studentName = this.getAttribute('data-name');
+                                    const topic = document.getElementById('topic-input').value || '通用知识';
+                                    generateQuestionForStudent(studentName, topic);
+                                });
+                            });
+                        }
+                    } else {
+                        alert("错误：" + data.message);
+                    }
+                })
+                .catch(err => {
+                    console.error(err);
+                    alert("系统请求失败，请检查后端服务。");
+                })
+                .finally(() => {
+                    // 4. 恢复按钮
+                    btn.disabled = false;
+                    btn.innerText = originalText;
+                });
+        }
+
+        function generateQuestionForStudent(studentName, topic) {
+            generateQuestion(topic, studentName);
+        }
+
+        document.getElementById('btn-attendance').addEventListener('click', function() {
+            handleAttendance('/api/take_attendance', 'btn-attendance');
+        });
+
+        document.getElementById('btn-test-attendance').addEventListener('click', function() {
+            handleAttendance('/api/test_attendance', 'btn-test-attendance');
+        });
+
+        // 绑定清空记录按钮
+        document.getElementById('btn-reset-session').addEventListener('click', function() {
+            if(confirm("确定要清空当前课程的点名记录吗？")) {
+                fetch('/api/reset_session', { method: 'POST' })
+                .then(response => response.json())
+                .then(data => {
+                    if (data.status === 'success') {
+                        document.getElementById('result-count').innerText = "0";
+                        document.getElementById('known-count').innerText = "0";
+                        document.getElementById('name-list').innerHTML = '<li class="list-group-item text-muted">暂无数据</li>';
+                    }
+                });
+            }
+        });
+
+        // 绑定生成题目按钮
+        document.getElementById('btn-generate-question').addEventListener('click', function() {
+            const topic = document.getElementById('topic-input').value;
+            generateQuestion(topic);
+        });
+
+        // 绑定随机点名按钮
+        document.getElementById('btn-random-pick').addEventListener('click', function() {
+            const btn = this;
+            const originalText = btn.innerText;
+            btn.disabled = true;
+            btn.innerText = "🎲 计算中...";
+
+            fetch('/api/random_call', { method: 'POST' })
+            .then(response => response.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    const studentName = data.selected_student;
+                    const score = data.score;
+                    const details = data.details;
+                    
+                    // 构建详细信息字符串
+                    const info = `选中学生: ${studentName}\n` +
+                                 `综合得分: ${score}\n` +
+                                 `----------------\n` +
+                                 `缺勤: ${details.absences} 次\n` +
+                                 `GPA: ${details.gpa}\n` +
+                                 `距上次: ${details.hours_since_last} 小时`;
+
+                    // 提示用户
+                    if(confirm(`${info}\n\n是否为他/她生成题目？`)) {
+                        const topic = document.getElementById('topic-input').value || '通用知识';
+                        generateQuestion(topic, studentName);
+                    }
+                } else {
+                    alert("随机点名失败: " + data.message);
+                }
+            })
+            .catch(err => {
+                console.error(err);
+                alert("请求出错");
+            })
+            .finally(() => {
+                btn.disabled = false;
+                btn.innerText = originalText;
+            });
+        });
+
+        // 绑定实时推理按钮
+        document.getElementById('btn-toggle-inference').addEventListener('click', function() {
+            const btn = this;
+            fetch('/api/toggle_inference', { method: 'POST' })
+            .then(response => response.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    if (data.inference_running) {
+                        btn.textContent = "🛑 停止实时监测";
+                        btn.classList.remove('btn-warning');
+                        btn.classList.add('btn-danger');
+                        startPolling(); // 开始轮询
+                    } else {
+                        btn.textContent = "👁️ 开启实时监测";
+                        btn.classList.remove('btn-danger');
+                        btn.classList.add('btn-warning');
+                        stopPolling(); // 停止轮询
+                    }
+                } else {
+                    alert("切换失败");
+                }
+            })
+            .catch(err => {
+                console.error(err);
+                alert("请求出错");
+            });
+        });
+
+        let pollingInterval = null;
+
+        function startPolling() {
+            if (pollingInterval) return;
+            pollingInterval = setInterval(() => {
+                fetch('/api/get_current_attendance')
+                .then(response => response.json())
+                .then(data => {
+                    if (data.status === 'success') {
+                        document.getElementById('result-count').innerText = data.count;
+                        if (data.total_students !== undefined) {
+                            document.getElementById('total-count').innerText = data.total_students;
+                        }
+
+                        const listGroup = document.getElementById('name-list');
+                        // 仅当有新数据时更新，避免频繁重绘导致闪烁 (简单处理：直接覆盖)
+                        // 更好的做法是比较差异，但这里直接覆盖即可
+                        
+                        if (data.names.length === 0) {
+                            // listGroup.innerHTML = '<li class="list-group-item text-muted">暂无数据</li>';
+                            // 保持“暂无数据”或不更新
+                        } else {
+                            // 获取当前显示的名单，避免重复渲染
+                            // 这里简单粗暴地重新渲染
+                            let html = '';
+                            data.names.forEach(name => {
+                                html += `
+                                    <li class="list-group-item d-flex justify-content-between align-items-center">
+                                        <span>👤 ${name}</span>
+                                        <button class="btn btn-sm btn-info btn-ask-student" onclick="generateQuestionForStudent('${name}', document.getElementById('topic-input').value || '通用知识')">❓ 提问</button>
+                                    </li>`;
+                            });
+                            listGroup.innerHTML = html;
+                        }
+                    }
+                });
+            }, 2000); // 每2秒轮询一次
+        }
+
+        function stopPolling() {
+            if (pollingInterval) {
+                clearInterval(pollingInterval);
+                pollingInterval = null;
+            }
+        }
+
+        function generateQuestion(topic, studentName = null) {
+            const btn = document.getElementById('btn-generate-question');
+            const resultDiv = document.getElementById('question-result');
+            const contentSpan = document.getElementById('quiz-content');
+            const btnShowAnswer = document.getElementById('btn-show-answer');
+            const answerDiv = document.getElementById('answer-content');
+
+            btn.disabled = true;
+            btn.textContent = "生成中...";
+            resultDiv.style.display = 'none';
+            btnShowAnswer.style.display = 'none';
+            answerDiv.style.display = 'none';
+            answerDiv.textContent = '';
+
+            fetch('/api/generate_question', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ topic: topic, student_name: studentName })
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    resultDiv.style.display = 'block';
+                    let questionText = data.question;
+                    if (studentName) {
+                        questionText = `<strong>提问 ${studentName}:</strong><br>` + questionText;
+                    }
+                    contentSpan.innerHTML = questionText + "<br><small class='text-muted'>难度: " + data.difficulty + "</small>";
+
+                    // 显示查看答案按钮，并绑定事件
+                    btnShowAnswer.style.display = 'inline-block';
+                    btnShowAnswer.onclick = function() {
+                        fetch('/api/reveal_answer', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ id: data.id })
+                        })
+                        .then(resp => resp.json())
+                        .then(ansData => {
+                            if (ansData.status === 'success') {
+                                answerDiv.textContent = "答案：" + ansData.answer;
+                                answerDiv.style.display = 'block';
+                                btnShowAnswer.style.display = 'none'; // 隐藏按钮
+                            } else {
+                                alert("获取答案失败: " + ansData.message);
+                            }
+                        });
+                    };
+                } else {
+                    alert("生成失败: " + data.message);
+                }
+            })
+            .catch(err => {
+                console.error(err);
+                alert("请求出错");
+            })
+            .finally(() => {
+                btn.disabled = false;
+                btn.textContent = "生成题目";
+            });
+        }
+
+        // 绑定查看缺勤名单按钮
+        document.getElementById('btn-check-absent').addEventListener('click', function() {
+            const btn = this;
+            const originalText = btn.innerText;
+            btn.disabled = true;
+            btn.innerText = "⏳ 计算中...";
+
+            fetch('/api/get_absent_students')
+            .then(response => response.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    let msg = `📉 缺勤统计\n\n总计缺勤人数: ${data.count} 人\n\n`;
+                    
+                    // 仅显示前 20 个名字在弹窗中，避免弹窗过长
+                    const displayLimit = 20;
+                    const namesToShow = data.absent_names.slice(0, displayLimit);
+                    
+                    msg += namesToShow.join(", ");
+                    
+                    if (data.count > displayLimit) {
+                        msg += `\n... 以及其他 ${data.count - displayLimit} 人`;
+                    }
+                    
+                    msg += "\n\n(完整名单已打印到服务器控制台)";
+                    alert(msg);
+                } else {
+                    alert("获取失败: " + data.message);
+                }
+            })
+            .catch(err => {
+                console.error(err);
+                alert("请求出错");
+            })
+            .finally(() => {
+                btn.disabled = false;
+                btn.innerText = originalText;
+            });
+        });
+    </script>
+</body>
+</html>
+
